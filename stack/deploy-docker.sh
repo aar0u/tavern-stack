@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# deploy_to_mc.sh [ssh-host]   deploy SillyTavern and the gateway to a host that already runs leyline (default host: mc)
+# deploy-docker.sh [ssh-host]   deploy SillyTavern and the gateway to a host that already runs leyline (default host: hydra)
 #
 # LAN_HOST: the address of the host that runs the LLM API (port 3425) and the image backend (port 1234); default 192.168.31.217, or set
 #   it in the environment. The deployed seed and gateway.env use it in place of the seed's host.docker.internal defaults.
 # The gateway is kept but unused: to go through it, set the chat URL to http://gateway:8789/v1.
 set -euo pipefail
 
-HOST="${1:-mc}"
+HOST="${1:-hydra}"
 LAN_HOST="${LAN_HOST:-192.168.31.217}"
 REMOTE_DIR="~/others/tavern-stack"
 DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"

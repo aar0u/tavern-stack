@@ -20,7 +20,7 @@ cmd="${cmd:-backup}"
 
 # data/ is root-owned on the server; decide up front whether sudo is needed, so a half-read stream never gets a second one appended.
 backup() {
-  local out="${1:?usage: chat.sh [backup] <out-dir> [ssh-host]}" host="${2:-mc}" out_abs n
+  local out="${1:?usage: chat.sh [backup] <out-dir> [ssh-host]}" host="${2:-hydra}" out_abs n
   # An unset variable in the first position makes the host name the out-dir, and a chat inside this repository is one `git add .` from
   # being committed: refuse, before anything is created.
   out_abs="$(realpath -m -- "$out")"
@@ -61,7 +61,7 @@ EOF
 # character_name in the file when it is a name (SillyTavern itself writes "unused"), else the folder of the chat that has the same
 # integrity id on the server. The file name is the chat's name.
 upload() {
-  local file="${1:?usage: chat.sh upload <chat.jsonl> [ssh-host] [character]}" host="${2:-mc}" char="${3:-}" file_abs name script size sent integrity
+  local file="${1:?usage: chat.sh upload <chat.jsonl> [ssh-host] [character]}" host="${2:-hydra}" char="${3:-}" file_abs name script size sent integrity
   [ -f "$file" ] || { echo "no such file: $file" >&2; exit 1; }
   file_abs="$(realpath -- "$file")"
   case "$file_abs" in

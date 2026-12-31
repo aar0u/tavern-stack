@@ -1,4 +1,4 @@
-# Start it with ./st.sh, which sets ST_ROOT (the state directory) from $SCRATCH. deploy_to_mc.sh runs it with a .env of its own
+# Start it with ./st.sh, which sets ST_ROOT (the state directory) from $SCRATCH. deploy-docker.sh runs it with a .env of its own
 # (ST_ROOT=./data, ST_RESTART, ST_LAN_CIDR), so the same file serves both hosts.
 
 name: st
@@ -93,5 +93,5 @@ services:
       start_period: 20s
       retries: 3
     # On the main host not at boot: the bind sources are on the ramdisk, empty then, and st.sh recreates them first.
-    # deploy_to_mc.sh sets ST_RESTART=unless-stopped, where the state is on disk.
+    # deploy-docker.sh sets ST_RESTART=unless-stopped, where the state is on disk.
     restart: "${ST_RESTART:-no}"

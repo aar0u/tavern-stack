@@ -4,6 +4,7 @@
     "username": "齐野",
     "user_avatar": "user-default.png",
     "oai_settings": {
+        "bind_preset_to_connection": false,
         "chat_completion_source": "custom",
         "custom_url": "http://host.docker.internal:3425/v1",
         "custom_include_body": "thinking:\n  type: disabled\nreasoning_effort: none"

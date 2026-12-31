@@ -2,9 +2,9 @@
 
 本目录是酒馆的部署和工具，命令都在本目录下执行；仓库根目录是 Tavern Stack 扩展，见 `../README.md`。
 
-SillyTavern（ST）加一个 LLM 网关、用文件管设置的 seed、酒馆助手脚本，以及给其他机器用的部署和打包（远端 Docker、精简版 Docker、手机 Termux）。主机和远端 mc 用同一个 `docker-compose.yml`。
+SillyTavern（ST）加一个 LLM 网关、用文件管设置的 seed、酒馆助手脚本，以及给其他机器用的部署和打包（远端 Docker、精简版 Docker、手机 Termux）。主机和远端 hydra 用同一个 `docker-compose.yml`。
 
-ST 里的聊天地址在 `seed/settings.json` 里默认是 `http://host.docker.internal:3425/v1`（上游在同一台主机上）；部署到远端时，`deploy_to_mc.sh` 把它和故事神谕、生图的地址换成运行 LLM 接口（3425）和生图后端（1234）那台主机的 IP，所以 ST 里看到的是真实地址，网络怎么通不在本仓库里。上游要 key：直连时在 ST 里把它填成自定义 API 密钥（密钥不能放进 seed）。直连没有重试，错误原样显示，方便调试。要经过网关（换成 Gemini 之类需要重试和修补的上游），把 `seed/settings.json` 的 `custom_url` 改回 `http://gateway:8789/v1`，上游在 `gateway.env` 里改（精简版和手机版另有地址，见"打包"）。模型在 ST 里选。
+ST 里的聊天地址在 `seed/settings.json` 里默认是 `http://host.docker.internal:3425/v1`（上游在同一台主机上）；部署到远端时，`deploy-docker.sh` 把它和故事神谕、生图的地址换成运行 LLM 接口（3425）和生图后端（1234）那台主机的 IP，所以 ST 里看到的是真实地址，网络怎么通不在本仓库里。上游要 key：直连时在 ST 里把它填成自定义 API 密钥（密钥不能放进 seed）。直连没有重试，错误原样显示，方便调试。要经过网关（换成 Gemini 之类需要重试和修补的上游），把 `seed/settings.json` 的 `custom_url` 改回 `http://gateway:8789/v1`，上游在 `gateway.env` 里改（精简版和手机版另有地址，见"打包"）。模型在 ST 里选。
 
 ```
 ./st.sh        重启容器（先重跑 st-init，seed 的改动才生效）
@@ -35,7 +35,7 @@ UPSTREAM_KEY=
 | `UPSTREAM_URL` | 上游基础地址（必填） |
 | `UPSTREAM_KEY` | 上游的 key；留空就不发 `Authorization` |
 
-`gateway.env` 入库，不要提交真实的部署地址或凭据。`deploy_to_mc.sh` 每次把远端的 `gateway.env` 写成 `UPSTREAM_URL=http://<上游主机的 IP>:3425/v1`，`UPSTREAM_KEY` 留空。
+`gateway.env` 入库，不要提交真实的部署地址或凭据。`deploy-docker.sh` 每次把远端的 `gateway.env` 写成 `UPSTREAM_URL=http://<上游主机的 IP>:3425/v1`，`UPSTREAM_KEY` 留空。
 
 功能：
 - 转发 `/v1/chat/completions` 和 `/v1/models`。模型和请求参数（`reasoning_effort`、采样参数等）原样透传，有 key 就带上。空的 `reasoning_effort`（`''`、`null`）会被剥掉。
@@ -65,19 +65,21 @@ UPSTREAM_KEY=
 
 `oai_settings.custom_include_body` 在 seed 里是 `thinking: {type: disabled}` 加 `reasoning_effort: none`（YAML 格式，对所有模型生效，重启后回到 seed 的值），请求里明确要求关闭推理。WorkBuddy 的 magpie 插件从 0.1.43 起，对没有指定档位的请求自动补上 `high`，所以要写明；实测 `workbuddy-ai/deepseek-v4.1-flash` 在这两个参数下仍会返回一小段原生思考，参数只是请求，不保证关掉。要换档位，在 ST 里把它改成 `reasoning_effort: low`（或 `medium`/`high`）；要不发这些参数，把 seed 里的值改回空字符串，直连时空值不要写成 `reasoning_effort: ''`，因为只有网关会把它剥掉。换到不认识这两个参数的上游而被拒绝时，在 ST 里清空这个字段。
 
+`oai_settings.bind_preset_to_connection` 是 `false`：切换、导入或删除预设不会改动 API 地址和模型。ST 默认是开的，切到 `Default` 预设就会把它们清空。
+
 快捷回复栏已经关掉（seed 里 `quickReplyV2.isEnabled` 是 `false`）：代写、画图、总结、全屏现在在扩展的悬浮面板里，见 `../README.md`。
 
 ## 打包
 
 ```
-./deploy_to_mc.sh [主机]  部署 ST 和网关到远端（默认 ssh 主机 mc），那台机器上已有 leyline
+./deploy-docker.sh [主机]  部署 ST 和网关到远端（默认 ssh 主机 hydra），那台机器上已有 leyline
 ./pack-lite.sh [输出]     另一台机器上的 Docker 版：只有 ST 和初始化，聊天走 LLM_HOST 上的网关，没有生图
-./pack-mobile.sh [输出]   手机 Termux：ST 和网关都在手机上，使用本地 gateway.mobile.env 打包上游配置
+./deploy-mobile.sh [adb 设备]  把 ST 装进手机（默认 diting）的 Termux 并启动，聊天直连手机上的 magpie
 ```
 
 - 远端：把 `docker-compose.yml`、`init.sh`、`merge-settings.mjs`、`gateway.mjs`、seed 传到远端的 `~/others/tavern-stack`，状态在那里的 `./data`，然后 `docker compose up -d --force-recreate`。上游主机的地址是脚本里的环境变量 `LAN_HOST`（有默认值，可用环境变量覆盖）。每次部署都会把 seed 里的三个地址换成这个 IP，并把远端的 `gateway.env` 覆盖成 `UPSTREAM_URL=http://<这个 IP>:3425/v1` 加空的 `UPSTREAM_KEY`，本地的网关配置不会上传。网关的 8789 端口对外开放且没有鉴权，云上的安全组要放行。`docker-compose.yml` 打开了酒馆的 CORS 代理（`SILLYTAVERN_ENABLECORSPROXY=true`），浏览器可以请求 `<酒馆地址>/proxy/<目标地址>`，由酒馆服务端去取；能访问 8000 端口的人也就能让服务端取它能到的任何地址，所以 8000 端口只对自己放行，或者打开基本认证（compose 里注释掉的那三行）。
 - 精简版是同一份 `docker-compose.yml` 去掉 `gateway` 服务，`.env` 写 `ST_ROOT=./data` 和 `ST_RESTART=unless-stopped`。seed 和这里只差三处：去掉 `sd`，`story.pictures` 设为 `false`，`custom_url` 改成 `http://<LLM_HOST>:8789/v1`。`LLM_HOST` 要在本地 `.env` 里明确写，主机名或 IP 都行。 换网关地址要改包里 `seed/settings.json` 的 `custom_url`。解压后 `docker compose up -d --force-recreate`。
-- 手机版需要本地的 `gateway.mobile.env`（写 `UPSTREAM_URL` 和 `UPSTREAM_KEY`），git 忽略这个文件。上游地址要手机能访问，Android 上没有 Docker 的 `host.docker.internal`。打包时原样复制成 `st-mobile/gateway.env`，缺这个文件会报错。包里有私有地址，可能还有 key，不要公开。 `sd` 的三个地址改成 `192.168.31.171`，PC 开着时生图可用，`story.pictures` 保持 `true`。解压后 `bash start.sh`（第一次会装 node、clone ST、装扩展），访问 `http://<手机IP>:8000`。更新时用 `tar -xzf … --exclude='st-mobile/SillyTavern'`，不要覆盖已装的 ST。
+- 手机版经 adb（要 root）部署，手机上要先有 node、git、tmux，并运行 `svc`（tmux 会话，magpie 在里面）。ST 是这个会话里的 `tavern` 窗口，`svc down` 会一起停掉；手机重启后先运行 `svc`，再重跑部署脚本，或在 Termux 里运行 `bash ~/tavern-stack/start.sh`。没有网关：聊天和故事神谕直连 `http://127.0.0.1:3425/v1`，手机本机访问 magpie 不用 key，模型默认 `workbuddy-ai/deepseek-v4.1-flash`（环境变量 `MODEL`）。`sd` 的三个地址改成环境变量 `PC_HOST`（要写 IP，默认 `192.168.31.171`），脚本同时在 ST 的内网地址白名单里放行它，PC 开着时生图可用。第一次会 clone ST 并装扩展；重复部署会重新应用 seed 并重启 ST，不更新已装的 ST 和扩展，聊天等数据在 `~/tavern-stack/SillyTavern/data`，会保留。访问 `http://<手机IP>:8000`，没有登录，同一网络里的设备都能打开。
 
 ### 远端访问上游
 
@@ -88,7 +90,7 @@ UPSTREAM_KEY=
 换预设之后，旧预设留在聊天里的思考块、状态栏、选项块会被新预设当成普通文字，还会被模型模仿。`chat-cleanup/clean_chat.py` 写出一份清洗过的副本，保留剧情文字和卡自己的变量数据；`chat-cleanup/PROMPT.md` 是给 Claude Code 会话用的完整说明，粘进去再告诉它聊天文件名就行。
 
 ```
-./chat.sh <目录> [主机]                                                   从服务器把每份聊天原样备份到目录（默认命令，主机默认 mc）
+./chat.sh <目录> [主机]                                                   从服务器把每份聊天原样备份到目录（默认命令，主机默认 hydra）
 python3 -I chat-cleanup/clean_chat.py inventory 聊天.jsonl                先看有哪些标记
 python3 -I chat-cleanup/clean_chat.py clean 聊天.jsonl 输出.jsonl [--add-blocks a,b] [--drop-empty-tail]
 python3 -I chat-cleanup/clean_chat.py verify 聊天.jsonl 输出.jsonl        不是 OK 就不要上传
@@ -165,7 +167,7 @@ node gateway.mjs --self-test
 
 ## 自己的扩展
 
-仓库根目录就是一个酒馆扩展（Tavern Stack），说明在 `../README.md`。`st-init` 像装其他扩展一样克隆本仓库，已装的在 ST 扩展页点更新（`git pull`）；克隆会带上本目录，扩展不用它。要重装先删 `$SCRATCH/st/extensions/tavern-stack`。手机包（`pack-mobile.sh`）还没装它。
+仓库根目录就是一个酒馆扩展（Tavern Stack），说明在 `../README.md`。`st-init` 像装其他扩展一样克隆本仓库，已装的在 ST 扩展页点更新（`git pull`）；克隆会带上本目录，扩展不用它。要重装先删 `$SCRATCH/st/extensions/tavern-stack`。手机版（`deploy-mobile.sh`）用同一个 `init.sh`，也会装它。
 
 ## 默认安装的扩展
 
