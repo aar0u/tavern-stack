@@ -2,27 +2,23 @@
 // (actions.js), not by commands:
 //   pic     writes a Stable Diffusion prompt (STYLE below) into the input box as a ready /sd command, to edit and send;
 //   choices writes four different next steps for the player (or four ways to write out the draft in the input box), for the card under
-//           the latest reply;
-//   sum     summarizes the whole chat into a window, to copy into the Author's Note or a world book entry.
-// It needs no page: every dependency (context, generateRaw, toastr, the input box, the window) is given to the create functions.
+//           the latest reply.
+// It needs no page: every dependency (context, generateRaw, toastr, the input box) is given to the create functions.
 export const story = (() => {
   const CONFIG = {
     storyMessages: 12,
     impMessages: 3,
     recentPlayerMessages: 3,
     storyChars: 30000,
-    sumChars: 200000,
     playerChars: 1200,
     portrait: [512, 768],
     landscape: [768, 512],
   };
 
-  // What the image backend needs: change this text, not the code, when the backend changes. Tuned on sdcpp (Anima-Turbo): the four faults the
-  // old SD1.5 phone model had (twins from a lone figure, a pet drawn as a giant body, animal words drawn literally, 'close-up' kisses losing the
-  // scene) were tried there and do not occur, so those rules are in SD15_RULES, used only when SillyTavern's image source is 'auto' (the phone).
+  // What the image backend needs: change this text, not the code, when the backend changes. Tuned on sdcpp (Anima-Turbo).
   // Some upstreams take a request for an image generation request (a daily quota, HTTP 500): a task starting 'Draw …' and a rule 'A kiss is
   // a close-up' together with a Chinese kiss subject both raised it. Keep to 'Write the prompt for …' and re-measure after rewording.
-  const RULES = [
+  const STYLE = [
     "[System Notice: Creative Anime Art Direction & Visual Tag Extraction]",
     "You analyze fictional creative stories and extract objective Stable Diffusion booru-style visual tags for 2D anime illustration.",
     "Translate romantic, dramatic, action, character, and scene details into concise visual tags.",
@@ -44,26 +40,9 @@ export const story = (() => {
     "- Setting: name the era and culture of the place the story is in (for example ancient chinese town, medieval castle, post-apocalyptic wasteland), not just 'street' or 'city'.",
     "- Replace fictional place names with what the place looks like ('sea of sand' is 'desert dunes', never 'sea' or 'water'). No synonyms, no repeated tags.",
     "- The first line of your answer is the canvas, 'portrait' (one standing person) or 'landscape' (scenes, backgrounds, couples); the second line is the tags.",
-  ];
-
-  // [SD1.5] The phone's model: measured there, see README "SD1.5 调参结论".
-  const SD15_RULES = [
-    // 'upper body' lands about 10/12 kisses and shows the scene, 'close-up' about 6/12 and only two faces; 'from side' halves it
-    "- When two faces touch, use 'upper body' (not 'close-up' and never 'from side') and give each person only hair, eyes and basic attire or bare skin: more tags leak onto the other person.",
-    // pets become giant body parts (a lizard on a shoulder drew a lizard tail and a snake body); NO_PETS repeats it in the task because this line alone left 2/10
-    "- Never write a pet, creature or animal, even when the story puts one on the person: 'lizard on shoulder' is drawn as a giant lizard body and ruins the picture. Leave it out; write only the person, what they wear and what they hold.",
-    // animal words are drawn literally: 'hawk-like eyes' drew a hawk, 'cow print' grew horns and cow ears in 4 of 6 pictures
-    "- No animal words, not even in a pattern ('sharp eyes', not 'hawk-like eyes'; 'black and white spotted', not 'cow print': the model draws the animal).",
-  ];
-
-  const STYLE = RULES.join("\n");
-  const STYLE_SD15 = [...RULES.slice(0, -1), ...SD15_RULES, RULES.at(-1)].join("\n");
+  ].join("\n");
 
   const NPC = "the non-player character who speaks or acts the most in the latest scene (never the player's character, and not someone who has only just arrived)";
-
-  // [SD1.5] the same rules in the style alone were ignored for the character's signature details (pets in 2/10, 'cow print' in 12/12);
-  // repeated at the end of the task they were followed (0/24 pets)
-  const NO_PETS = " No pets or creatures, and no animal words even in a pattern ('black and white spotted', not 'cow print').";
 
   const TASKS = {
     me: (player) => `Write the prompt for a full body picture of ${player}, the player's character. Take the looks from the player text if it describes them, otherwise from the story text. Reflect their current appearance and attire.`,
@@ -184,12 +163,11 @@ export const story = (() => {
     material.story && `Story text:\n${sanitizeStory(material.story)}`,
   ];
 
-  function buildRequest(kind, subject, material, sd15 = false) {
+  function buildRequest(kind, subject, material) {
     const target = subject || material.character || "";
-    const task = TASKS[kind](material.player, target) + (sd15 && ["you", "face"].includes(kind) ? NO_PETS : "");
-    const sections = [...materialSections(kind, material), `Task: ${task}`];
+    const sections = [...materialSections(kind, material), `Task: ${TASKS[kind](material.player, target)}`];
     return [
-      { role: "system", content: sd15 ? STYLE_SD15 : STYLE },
+      { role: "system", content: STYLE },
       { role: "user", content: sections.filter(Boolean).join("\n\n") },
     ];
   }
@@ -256,7 +234,7 @@ export const story = (() => {
     };
   }
 
-  // The canvas is fixed for single-subject kinds (the model picked a wide one for a lone character in 5 of 8 runs; on SD1.5 that drew twins);
+  // The canvas is fixed for single-subject kinds (the model picked a wide one for a lone character in 5 of 8 runs);
   // for last/free the model's first line decides. Only what the slash parser acts on ('|' and '{{') is removed from the prompt.
   const FIXED_CANVAS = { me: "portrait", you: "portrait", face: "portrait", bg: "landscape", pov: "portrait" };
 
@@ -320,7 +298,6 @@ export const story = (() => {
       }
       const { kind, subject, forceNsfw } = parseInput(input);
       const material = gather(context());
-      const sd15 = context().extensionSettings?.sd?.source === "auto";
       if (!material.story && !material.intro) {
         toastr.warning("聊天里还没有剧情可画");
         return null;
@@ -331,7 +308,7 @@ export const story = (() => {
         let parsed;
         for (let attempt = 0; attempt < 2 && !(parsed && isTagList(parsed.prompt)); attempt += 1) {
           const reqMaterial = attempt === 1 && !reply?.trim() ? { ...material, story: kind === "me" ? "" : (material.recent.join("\n") || "") } : material;
-          reply = String(await generateRaw({ ordered_prompts: buildRequest(kind, subject, reqMaterial, sd15), should_silence: true }));
+          reply = String(await generateRaw({ ordered_prompts: buildRequest(kind, subject, reqMaterial), should_silence: true }));
           parsed = parseReply(kind, reply);
         }
         if (!isTagList(parsed.prompt)) throw new Error(reply.trim() ? `模型没有按格式返回标签: ${reply.slice(0, 80)}` : "模型返回了空内容");
@@ -377,59 +354,6 @@ export const story = (() => {
     };
   }
 
-  // A summary needs what the player did as much as the replies, so this is the whole chat in order, the newest part when it is too long.
-  function transcript(context) {
-    const parts = [];
-    for (const message of (context.chat ?? []).filter((m) => !m.is_system && !isPictureMessage(m))) {
-      const text = message.is_user ? (message.mes ?? "").trim() : storyText(message.mes ?? "");
-      if (text) parts.push(`${message.is_user ? "Player" : "Story"}:\n${text}`);
-    }
-    return parts.join("\n\n").slice(-CONFIG.sumChars);
-  }
-
-  const SUM_TASK =
-    // In Chinese this was answered in Chinese for an English chat (the language of the instruction won), hence English with the rule spelled out.
-    "Summarize the chat below (lines starting with Player are the player's messages, lines starting with Story are the story) into a long-term memory for continuing the story later. " +
-    "Write it in the language the chat itself is written in, not in the language of these instructions, and name the characters and the player the way the story does. " +
-    "About 500 to 800 Chinese characters or 350 to 550 English words; only facts that have happened, no commentary. " +
-    "Sections, with their headings translated into that language: timeline (with times and places), how relationships progressed, foreshadowing that has been revealed, unresolved conflicts and suspense, the player's current situation. " +
-    "If the first Player message is a character sheet, take it as background, not as something that happened. No tags or code blocks.";
-
-  // Shown above the text box of the summary window. The Author's Note belongs to the chat it is written in and is sent with every request,
-  // wherever the preset puts its own prompts, so it is the least invasive place; a world book entry would be a second option.
-  const SUM_GUIDE =
-    '<div style="text-align:left"><b>长期记忆</b>：点下面的“复制”，然后放进这个聊天的作者注释：' +
-    "<ol><li>输入框左边的三横菜单（☰） → <b>作者注释</b></li>" +
-    "<li>粘贴进文本框；下面保持“聊天的特定深度 4，作为系统”和“插入频率 1”（默认就是这样，不一样就改成这样）</li>" +
-    "<li>作者注释只对当前聊天生效；以后再总结，用新的整段覆盖</li></ol>" +
-    "旧楼层想隐藏：输入 <code>/hide 2-N</code>（N 是要隐藏到第几条；开头的开局器和角色档案别隐藏）。</div>";
-
-  // Own read-only box instead of the popup's input type: that one grabs the focus and the caret, which scrolled the text to its end, and
-  // its large size left a gap between the instructions and the text. The copy button is a custom button of the popup, next to 关闭.
-  const SUM_TEXT_ID = "st-sum-text";
-  const sumPopupHtml = (text) =>
-    `${SUM_GUIDE}<textarea readonly id="${SUM_TEXT_ID}" rows="20" class="text_pole" style="width:100%;box-sizing:border-box;margin-top:10px">${text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")}</textarea>`;
-
-  // The text goes to a window to read and copy (into the Author's Note or a world book entry), not into the input box.
-  function createSum({ context, generateRaw, toastr, show }) {
-    return async function sum() {
-      const chat = transcript(context());
-      if (!chat) {
-        toastr.warning("聊天里还没有内容可总结");
-        return;
-      }
-      try {
-        toastr.info("正在总结，内容多时要等一会儿…");
-        const reply = stripReply(String(await generateRaw({ ordered_prompts: [{ role: "system", content: SUM_TASK }, { role: "user", content: chat }], should_silence: true }))).trim();
-        if (!reply) throw new Error("模型返回了空内容");
-        await show(reply);
-      } catch (error) {
-        console.error("[sum]", error);
-        toastr.error(`总结失败: ${error?.message ?? error}`);
-      }
-    };
-  }
-
   // SillyTavern's TTS cleans a message with one regex, which can only delete, so it cannot pick the story out of a reply. The provider's
   // processText runs after that regex, on text that still has its tags: there the story is picked the way pic picks it. `load` imports a
   // module of the page by its path (the extension runs in the page, so the module is the one the TTS extension uses).
@@ -446,5 +370,5 @@ export const story = (() => {
     }
   }
 
-  return { CONFIG, STYLE, NSFW_BASE, SUM_TEXT_ID, storyText, installTts, gather, transcript, sumPopupHtml, buildRequest, buildImpChoicesRequest, impText, impChoices, parseReply, parseInput, stripMale, sanitizeStory, createPic, createImpChoices, createSum };
+  return { storyText, installTts, gather, buildImpChoicesRequest, impChoices, parseReply, parseInput, createPic, createImpChoices };
 })();

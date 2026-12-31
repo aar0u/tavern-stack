@@ -80,13 +80,6 @@ test("pic with an empty box asks for something to draw and writes nothing", asyn
     assert.match(told[0], /输入框是空的/);
 });
 
-test("the summary goes to the window, from the whole chat", async () => {
-    let shown;
-    const sum = story.createSum({ context: contextOf(chatOf([true, "我是齐野"], [false, "夜里，驿馆里很静。"])), generateRaw: async ({ ordered_prompts }) => (assert.match(ordered_prompts[1].content, /Player:\n我是齐野/), "<think>x</think>时间线：夜里"), toastr, show: (text) => (shown = text) });
-    await sum();
-    assert.equal(shown, "时间线：夜里");
-});
-
 test("the TTS provider reads the story; a missing module is only a warning", async () => {
     const provider = { prototype: {} };
     await story.installTts(async (path) => (assert.equal(path, "/scripts/extensions/tts/edge.js"), { EdgeTtsProvider: provider }));

@@ -67,7 +67,7 @@ UPSTREAM_KEY=
 
 `oai_settings.bind_preset_to_connection` 是 `false`：切换、导入或删除预设不会改动 API 地址和模型。ST 默认是开的，切到 `Default` 预设就会把它们清空。
 
-快捷回复栏已经关掉（seed 里 `quickReplyV2.isEnabled` 是 `false`）：代写、画图、总结、全屏现在在扩展的悬浮面板里，见 `../README.md`。
+快捷回复栏已经关掉（seed 里 `quickReplyV2.isEnabled` 是 `false`）：代写、画图现在在扩展的悬浮面板里，见 `../README.md`。
 
 ## 打包
 
@@ -133,25 +133,24 @@ python3 -I chat-cleanup/clean_chat.py --self-test
 - 生成中，停止按钮上方显示耗时和已收到字数的小药丸。
 - 消息 iframe 滚出视野后，暂停里面无限循环的动画（有的卡画动态背景，会占满一个核）。
 
-## 代写、画图、总结
+## 代写、画图
 
 仓库根目录的 `story.js`（`actions.js` 把它接上页面）读剧情，用 ST 自带的 `generateRaw` 发不带预设的干净请求。入口是悬浮面板和最新回复下面的卡片上的按钮，没有斜杠命令（原来的 `/imp`、`/pic`、`/sum`、`/more` 没有了）。酒馆助手里如果还留着旧的「剧情命令 /pic /imp」脚本，会重复注册命令，到酒馆助手里把它删掉（seed 不会删已装的脚本）。
 
 | 按钮 | 作用 |
 |---|---|
-| 画：此刻、POV、我、NPC、特写、景、输入框（里的名字或描述，`nsfw` 是参数） | 让模型写 SD 标签，把完整的 `/sd …` 放进输入框，改完回车才出图。最新剧情含 `EXPLICIT_TERMS` 的词或参数写了 `nsfw` 时，加 `NSFW_BASE` |
-| 总结 | 把聊天总结成 500 到 800 字的长期记忆，弹窗里复制，贴进"作者注释" |
+| 画：此刻、POV、NPC、输入框（里的名字或描述，或 `me`、`face`、`bg`；`nsfw` 是参数） | 让模型写 SD 标签，把完整的 `/sd …` 放进输入框，改完回车才出图。最新剧情含 `EXPLICIT_TERMS` 的词或参数写了 `nsfw` 时，加 `NSFW_BASE` |
 | 代写候选（面板的"代写候选"、卡片上的"生成候选"、`Alt+/`；结果在卡片上） | 写 4 种做法不同的下一步，点一条放进输入框，不自动发送。输入框里已有字时，那些字是草稿，4 条是它的 4 种写法。人称跟着最新剧情对玩家的称呼走（写名字就第三人称），不默认用"我" |
 
 - 不认标签名：一条回复按"顶层标签块 + 标签外文字"切段，名字含 `think`/`thought`/`reason`/`analy` 的和像 JSON 的不算，字最多的那段当故事。朗读（TTS）用同一套，另有 `settings.json` 里的保守正则兜底，钩子只装给 Edge 提供方。
 - 人称、语言、时态一律照玩家自己的发言，脚本不绑某张卡或预设。
-- 标签怎么写全在 `STYLE`（给 Anima）和 `SD15_RULES`（`auto` 来源才加）这两段文字里，代码不改写标签；换了生图模型只改文字。
+- 标签怎么写全在 `STYLE`（给 Anima）这段文字里，代码不改写标签；换了生图模型只改文字。
 - 生图本身是 ST 的 `/sd`。魔杖菜单里的生图项用 ST 自带模板，会被拒绝，请用面板上的画图按钮。
 - 某个按钮没反应时，按 F12 看控制台。
 
 提示词调参结论（样本小，看趋势）：
 - Anima：250 字符上限要留，放宽到 400 会漂；发色眼色、衣着、年代和文化要写明；三人及以上用 `3women`、`2men, 1woman` 这类通用写法。
-- SD1.5（Anything V5）：CFG 9、20 步；单人用竖画布加 `solo`，否则常画成孪生；两人时互动标签放最前；`cow print` 这类带动物名的词会被画成动物，不要写。
+- SD1.5（Anything V5）：CFG 9、20 步；单人用竖画布加 `solo`，否则常画成孪生；两人时互动标签放最前；`cow print` 这类带动物名的词会被画成动物，不要写。扩展不再为它加专用提示词，用 `auto` 来源时要自己改标签。
 - 通用：关推理的小模型有时写分析不写标签，所以回复要校验；有的上游会把 "Draw …" 开头的请求误判成生图并限额，任务用 "Write the prompt for …"，一次只发一个请求。
 
 ## 工具
@@ -171,7 +170,7 @@ node gateway.mjs --self-test
 
 ## 默认安装的扩展
 
-酒馆助手的仓库名是 JS-Slash-Runner，所以扩展列表里搜"酒馆助手"找不到。提示词模板是 ST-Prompt-Template。故事神谕是 [story-oracle](https://github.com/namelessone88/story-oracle)，一个侧边的剧情助手窗口，要在它的设置里填自己的 OpenAI 兼容端点（seed 里设为上游地址并开启"经酒馆后端转发"，由 ST 的服务端去请求，部署时换成上游主机的 IP；不转发时是浏览器直接请求，解析不了 `host.docker.internal` 和 `gateway` 这类 Docker 里的名字。上游要 key 的话，在它的设置里填 `apiKey`，密钥不能放进 seed）。三个都由 `st-init` 装到 `$SCRATCH/st/extensions`，已存在就跳过；酒馆助手要 ST 1.13.0 及以上。故事神谕的仓库没有许可证，也没有固定版本，新装时拿到的是当时的最新提交。
+酒馆助手的仓库名是 JS-Slash-Runner，所以扩展列表里搜"酒馆助手"找不到。提示词模板是 ST-Prompt-Template。故事神谕是 [story-oracle](https://github.com/namelessone88/story-oracle)，一个侧边的剧情助手窗口，要在它的设置里填自己的 OpenAI 兼容端点（seed 里设为上游地址并开启"经酒馆后端转发"，由 ST 的服务端去请求，部署时换成上游主机的 IP；不转发时是浏览器直接请求，解析不了 `host.docker.internal` 和 `gateway` 这类 Docker 里的名字。上游要 key 的话，在它的设置里填 `apiKey`，密钥不能放进 seed）。[RUBY](https://github.com/xm212617-code/RUBY) 按卡里自带的任务配置，每隔几楼多调用一次 AI 分析剧情（人物关系、通缉等），结果写进这个聊天的世界书；有的卡（如藤梦乱雪抄）要靠它，没有配置的卡不会触发。在它的面板里新建或导入任务会写进当前打开的卡。四个都由 `st-init` 装到 `$SCRATCH/st/extensions`，已存在就跳过；酒馆助手要 ST 1.13.0 及以上。故事神谕和 RUBY 的仓库没有许可证，也没有固定版本，新装时拿到的是当时的最新提交。
 
 自动安装失败（`docker compose logs st-init`）时，在 ST 的扩展页 Install extension，填 https://github.com/N0VI028/JS-Slash-Runner（国内用 https://gitlab.com/novi028/JS-Slash-Runner），装完刷新。要重装先删 `$SCRATCH/st/extensions/JS-Slash-Runner` 再 `./st.sh`。
 

@@ -12,6 +12,7 @@ for spec in \
   "$ext_dir=JS-Slash-Runner=https://github.com/N0VI028/JS-Slash-Runner.git" \
   "$ext_dir=ST-Prompt-Template=https://github.com/zonde306/ST-Prompt-Template.git" \
   "$ext_dir=story-oracle=https://github.com/namelessone88/story-oracle.git" \
+  "$ext_dir=RUBY=https://github.com/xm212617-code/RUBY.git" \
   "$ext_dir=tavern-stack=https://github.com/aar0u/tavern-stack.git" \
   "$plugin_dir=SillyTavern-EdgeTTS-Plugin=https://github.com/SillyTavern/SillyTavern-EdgeTTS-Plugin.git"; do
   dir="${spec%%=*}"
