@@ -68,6 +68,45 @@
                 "setList": []
             }
         },
+        "baibai_image": {
+            "defaultBackend": "comfyui",
+            "comfyui": {
+                "url": "http://host.docker.internal:8188",
+                "servers": [
+                    { "id": "srv_host", "name": "宿主机", "url": "http://host.docker.internal:8188" }
+                ],
+                "workflows": [
+                    {
+                        "id": "wf_anima",
+                        "name": "Anima Turbo",
+                        "kind": "illustration",
+                        "serverId": "srv_host",
+                        "mode": "simple",
+                        "simple": {
+                            "template": "anima",
+                            "model": "anima-turbo-v1.2.safetensors",
+                            "vae": "qwen_image_vae.safetensors",
+                            "clip1": "qwen_3_06b_base.safetensors",
+                            "loras": [],
+                            "steps": 8,
+                            "cfg": 1,
+                            "sampler": "euler",
+                            "scheduler": "simple",
+                            "shift": 3,
+                            "positive": "masterpiece, best quality",
+                            "negative": "worst quality, low quality, blurry, bad hands, watermark"
+                        },
+                        "portraitSize": "640×960",
+                        "landscapeSize": "960×640"
+                    }
+                ],
+                "activeWorkflowId": "wf_anima"
+            },
+            "autoTag": {
+                "enabled": false,
+                "maxImages": 1
+            }
+        },
         "sd": {
             "source": "sdcpp",
             "sdcpp_url": "http://host.docker.internal:1234",

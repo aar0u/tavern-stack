@@ -27,11 +27,8 @@ settings = json.load(open(source, encoding="utf8"))
 magpie = "http://127.0.0.1:3425/v1"
 settings["oai_settings"].update(custom_url=magpie, custom_model=model)
 settings["extension_settings"]["storyOracle"].update(endpoint=magpie, model=model)
-sd = settings["extension_settings"]["sd"]
-for key, value in sd.items():
-    if isinstance(value, str):
-        sd[key] = value.replace("host.docker.internal", pc_host)
-json.dump(settings, open(target, "w", encoding="utf8"), ensure_ascii=False, indent=4)
+text = json.dumps(settings, ensure_ascii=False, indent=4).replace("host.docker.internal", pc_host)
+open(target, "w", encoding="utf8").write(text)
 EOF
 
 # SillyTavern refuses requests to private addresses that are not listed; the variable replaces its default list, so loopback is repeated.

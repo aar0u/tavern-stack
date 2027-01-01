@@ -79,7 +79,7 @@ UPSTREAM_KEY=
 
 - 远端：把 `docker-compose.yml`、`init.sh`、`merge-settings.mjs`、`gateway.mjs`、seed 传到远端的 `~/others/tavern-stack`，状态在那里的 `./data`，然后 `docker compose up -d --force-recreate`。上游主机的地址是脚本里的环境变量 `LAN_HOST`（有默认值，可用环境变量覆盖）。每次部署都会把 seed 里的三个地址换成这个 IP，并把远端的 `gateway.env` 覆盖成 `UPSTREAM_URL=http://<这个 IP>:3425/v1` 加空的 `UPSTREAM_KEY`，本地的网关配置不会上传。网关的 8789 端口对外开放且没有鉴权，云上的安全组要放行。`docker-compose.yml` 打开了酒馆的 CORS 代理（`SILLYTAVERN_ENABLECORSPROXY=true`），浏览器可以请求 `<酒馆地址>/proxy/<目标地址>`，由酒馆服务端去取；能访问 8000 端口的人也就能让服务端取它能到的任何地址，所以 8000 端口只对自己放行，或者打开基本认证（compose 里注释掉的那三行）。
 - 精简版是同一份 `docker-compose.yml` 去掉 `gateway` 服务，`.env` 写 `ST_ROOT=./data` 和 `ST_RESTART=unless-stopped`。seed 和这里只差三处：去掉 `sd`，`story.pictures` 设为 `false`，`custom_url` 改成 `http://<LLM_HOST>:8789/v1`。`LLM_HOST` 要在本地 `.env` 里明确写，主机名或 IP 都行。 换网关地址要改包里 `seed/settings.json` 的 `custom_url`。解压后 `docker compose up -d --force-recreate`。
-- 手机版经 adb（要 root）部署，手机上要先有 node、git、tmux，并运行 `svc`（tmux 会话，magpie 在里面）。ST 是这个会话里的 `tavern` 窗口，`svc down` 会一起停掉；手机重启后先运行 `svc`，再重跑部署脚本，或在 Termux 里运行 `bash ~/tavern-stack/start.sh`。没有网关：聊天和故事神谕直连 `http://127.0.0.1:3425/v1`，手机本机访问 magpie 不用 key，模型默认 `workbuddy-ai/deepseek-v4.1-flash`（环境变量 `MODEL`）。`sd` 的三个地址改成环境变量 `PC_HOST`（要写 IP，默认 `192.168.31.171`），脚本同时在 ST 的内网地址白名单里放行它，PC 开着时生图可用。第一次会 clone ST 并装扩展；重复部署会重新应用 seed 并重启 ST，不更新已装的 ST 和扩展，聊天等数据在 `~/tavern-stack/SillyTavern/data`，会保留。访问 `http://<手机IP>:8000`，没有登录，同一网络里的设备都能打开。
+- 手机版经 adb（要 root）部署，手机上要先有 node、git、tmux，并运行 `svc`（tmux 会话，magpie 在里面）。ST 是这个会话里的 `tavern` 窗口，`svc down` 会一起停掉；手机重启后先运行 `svc`，再重跑部署脚本，或在 Termux 里运行 `bash ~/tavern-stack/start.sh`。没有网关：聊天和故事神谕直连 `http://127.0.0.1:3425/v1`，手机本机访问 magpie 不用 key，模型默认 `workbuddy-ai/deepseek-v4.1-flash`（环境变量 `MODEL`）。`sd` 的三个地址和柏宝绘的 ComfyUI 地址改成环境变量 `PC_HOST`（要写 IP，默认 `192.168.31.171`），脚本同时在 ST 的内网地址白名单里放行它，PC 开着时生图可用。第一次会 clone ST 并装扩展；重复部署会重新应用 seed 并重启 ST，不更新已装的 ST 和扩展，聊天等数据在 `~/tavern-stack/SillyTavern/data`，会保留。访问 `http://<手机IP>:8000`，没有登录，同一网络里的设备都能打开。
 
 ### 远端访问上游
 
@@ -130,7 +130,7 @@ python3 -I chat-cleanup/clean_chat.py --self-test
 - 没有输入框有焦点时：`u` `,` 向上、`d` `.` 向下翻聊天 0.4 屏；`/` 聚焦输入框；输入框里 `Shift+.` 或 `Esc` 失焦（`Shift+.` 在聊天输入框里会吃掉键入的 `>`）；`Alt+/` 随时运行"代写"。
 - 发送消息时输入框会失焦，这样回复期间快捷键可用。
 - `Alt+/` 生成代写候选（扩展的「代写候选」），输入框有焦点时也行；扩展没装时没有反应，控制台有提示。
-- 生成中，停止按钮上方显示耗时和已收到字数的小药丸。
+- 点发送后，按钮上方出现小药丸：先是"准备中 3s"，超过 5 秒字还在输入框里就变成"还没发出 8s"（多半是预设脚本扣住了消息）；开始生成后显示耗时和已收到的字数。
 - 消息 iframe 滚出视野后，暂停里面无限循环的动画（有的卡画动态背景，会占满一个核）。
 
 ## 代写、画图
@@ -170,7 +170,7 @@ node gateway.mjs --self-test
 
 ## 默认安装的扩展
 
-酒馆助手的仓库名是 JS-Slash-Runner，所以扩展列表里搜"酒馆助手"找不到。提示词模板是 ST-Prompt-Template。故事神谕是 [story-oracle](https://github.com/namelessone88/story-oracle)，一个侧边的剧情助手窗口，要在它的设置里填自己的 OpenAI 兼容端点（seed 里设为上游地址并开启"经酒馆后端转发"，由 ST 的服务端去请求，部署时换成上游主机的 IP；不转发时是浏览器直接请求，解析不了 `host.docker.internal` 和 `gateway` 这类 Docker 里的名字。上游要 key 的话，在它的设置里填 `apiKey`，密钥不能放进 seed）。[RUBY](https://github.com/xm212617-code/RUBY) 按卡里自带的任务配置，每隔几楼多调用一次 AI 分析剧情（人物关系、通缉等），结果写进这个聊天的世界书；有的卡（如藤梦乱雪抄）要靠它，没有配置的卡不会触发。在它的面板里新建或导入任务会写进当前打开的卡。四个都由 `st-init` 装到 `$SCRATCH/st/extensions`，已存在就跳过；酒馆助手要 ST 1.13.0 及以上。故事神谕和 RUBY 的仓库没有许可证，也没有固定版本，新装时拿到的是当时的最新提交。
+酒馆助手的仓库名是 JS-Slash-Runner，所以扩展列表里搜"酒馆助手"找不到。提示词模板是 ST-Prompt-Template。故事神谕是 [story-oracle](https://github.com/namelessone88/story-oracle)，一个侧边的剧情助手窗口，要在它的设置里填自己的 OpenAI 兼容端点（seed 里设为上游地址并开启"经酒馆后端转发"，由 ST 的服务端去请求，部署时换成上游主机的 IP；不转发时是浏览器直接请求，解析不了 `host.docker.internal` 和 `gateway` 这类 Docker 里的名字。上游要 key 的话，在它的设置里填 `apiKey`，密钥不能放进 seed）。[RUBY](https://github.com/xm212617-code/RUBY) 按卡里自带的任务配置，每隔几楼多调用一次 AI 分析剧情（人物关系、通缉等），结果写进这个聊天的世界书；有的卡（如藤梦乱雪抄）要靠它，没有配置的卡不会触发。在它的面板里新建或导入任务会写进当前打开的卡。[柏宝绘](https://github.com/baibai-git/ST-BaiBai-Image) 给楼层配图：点回复上的调色板图标（ST 自带生图是画笔图标），AI 写提示词（一次请求），ComfyUI 出图。seed 里接 8188 端口的 ComfyUI、Anima-Turbo，"自动生成 tag"关着（打开后每条回复多一次请求并出图）；ST 每次启动都会按 seed 还原这些设置，要长期改就改 seed。五个都由 `st-init` 装到 `$SCRATCH/st/extensions`，已存在就跳过；酒馆助手要 ST 1.13.0 及以上。故事神谕、RUBY 和柏宝绘的仓库没有许可证，也没有固定版本，新装时拿到的是当时的最新提交。
 
 自动安装失败（`docker compose logs st-init`）时，在 ST 的扩展页 Install extension，填 https://github.com/N0VI028/JS-Slash-Runner（国内用 https://gitlab.com/novi028/JS-Slash-Runner），装完刷新。要重装先删 `$SCRATCH/st/extensions/JS-Slash-Runner` 再 `./st.sh`。
 

@@ -21,7 +21,8 @@
 
 #ts-ball {
     position: fixed;
-    z-index: 2900;
+    /* Above the full-screen interfaces some cards draw over the whole page (about 10000). */
+    z-index: 10001;
     width: 44px;
     height: 44px;
     border-radius: 15px;
@@ -40,7 +41,7 @@
 
 #ts-panel {
     position: fixed;
-    z-index: 2901;
+    z-index: 10002;
     width: min(300px, calc(100vw - 16px));
     max-height: calc(100vh - 16px);
     overflow: auto;

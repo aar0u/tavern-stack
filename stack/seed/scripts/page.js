@@ -3,7 +3,7 @@
 //   u d , . scroll the chat up / down by 0.4 of a page (u and , up, d and . down) while no text field has the focus; / focuses the input box,
 //   Esc (SillyTavern's own) and Shift+. leave it; Alt+/ writes the player's next step (代写, of the Tavern Stack extension);
 //   while a reply is being written, a pill above the stop button shows a pulsing dot, the elapsed time and the characters streamed so far
-//   (or how long nothing new has come, when it has stalled);
+//   (or how long nothing new has come, when it has stalled); from the send until then it shows how long the message has been waiting;
 //   message frames outside the viewport get their endless animations paused (not the one-shot ones: see pause below).
 // Alt+/ works whatever has the focus. Sending a message takes the focus out of the input box, so the other keys work while the reply is
 // written. Holding a key acts once.
@@ -130,26 +130,59 @@ doc.head.append(style);
 // once nothing new has come for STALL_AFTER seconds it shows only how long that has lasted instead (the shorter text stays clear of the
 // quick reply buttons), and the elapsed time and the characters are back when text flows again. Before the first chunk, and when the
 // reply is not streamed, there is only the elapsed time.
+// Between the send and the stop button the pill counts too (`waiting`): a preset script can hold the message back, or an extension can hang
+// before SillyTavern asks the model. 还没发出 means the text is still in the input box, 准备中 that it has just been sent or is about to be.
 const STALL_AFTER = 5;
 const pill = doc.createElement("div");
 pill.id = "page-generating";
 doc.body.append(pill);
 const stopButton = doc.getElementById("mes_stop");
+const sendButton = doc.getElementById("send_but");
+const input = doc.getElementById("send_textarea");
 let since = 0;
 let streamed = 0;
 let lastGrowth = 0;
+let waiting = null; // the send the player asked for: { at, text, sent, changedAt }
 let ticker;
-const stopBox = () => {
-  const box = stopButton?.getBoundingClientRect();
+const visibleBox = (button) => {
+  const box = button?.getBoundingClientRect();
   return box?.width > 0 ? box : null;
 };
-const tick = () => {
-  const box = stopBox();
-  if (!box) return;
+const stopBox = () => visibleBox(stopButton);
+const showPill = (shown) => {
+  clearInterval(ticker);
+  pill.style.display = shown ? "flex" : "none";
+  if (!shown) return;
+  ticker = setInterval(tick, 250);
+  tick();
+};
+const stopWaiting = () => {
+  waiting = null;
+  if (!since) showPill(false);
+};
+const waitingText = () => {
+  const held = input.value === waiting.text;
+  if (held) waiting.changedAt = 0;
+  else if (!waiting.sent) {
+    // SillyTavern empties the box a moment before it reports the message as sent; a longer gap means the player changed the text.
+    waiting.changedAt ||= Date.now();
+    if (Date.now() - waiting.changedAt > 1500) return null;
+  }
+  const seconds = Math.floor((Date.now() - waiting.at) / 1000);
+  return `${held && seconds >= STALL_AFTER ? "还没发出" : "准备中"} ${seconds}s`;
+};
+const generatingText = () => {
   const idle = Math.floor((Date.now() - lastGrowth) / 1000);
   const total = `${Math.floor((Date.now() - since) / 1000)}s`;
-  pill.textContent = !streamed ? total : idle >= STALL_AFTER ? `无新内容 ${idle}s` : `${total} · ${streamed} 字`;
-  // The pill's corner goes to the stop button's top right corner by left/top (the translate in the style moves it up and to the left of
+  return !streamed ? total : idle >= STALL_AFTER ? `无新内容 ${idle}s` : `${total} · ${streamed} 字`;
+};
+const tick = () => {
+  const text = since ? generatingText() : waiting && waitingText();
+  if (!text) return stopWaiting();
+  pill.textContent = text;
+  const box = stopBox() ?? visibleBox(sendButton);
+  if (!box) return;
+  // The pill's corner goes to the button's top right corner by left/top (the translate in the style moves it up and to the left of
   // that point). Not by right/bottom: SillyTavern's style.css puts a transform on <html> (a Chrome flicker fix), which makes <html>, not
   // the viewport, the containing block of fixed elements. On the phone its box was empty at the origin (a pill placed with right=2px,
   // bottom=40px ended up at -50px, -64px), so only offsets from the left and the top land where they should.
@@ -159,15 +192,28 @@ const tick = () => {
 const syncGenerating = () => {
   const active = Boolean(stopBox());
   if (active === (since > 0)) return;
-  clearInterval(ticker);
   since = active ? Date.now() : 0;
   lastGrowth = since;
   streamed = 0;
-  pill.style.display = active ? "flex" : "none";
-  if (!active) return;
-  tick();
-  ticker = setInterval(tick, 250);
+  // A message that is still held back (a preset's own request ran first) goes on waiting.
+  if (!active && waiting?.sent) waiting = null;
+  showPill(active || Boolean(waiting));
 };
+const onSend = (e) => {
+  const byClick = e.type === "click" && e.target?.closest?.("#send_but");
+  const byEnter = e.key === "Enter" && e.target === input && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.isComposing;
+  if (!byClick && !byEnter) return;
+  const text = input.value;
+  if (since || !text.trim() || text.startsWith("/") || waiting?.text === text) return;
+  waiting = { at: Date.now(), text, sent: false, changedAt: 0 };
+  showPill(true);
+};
+// On the window, ahead of preset scripts that catch the click on the document and stop it there.
+for (const type of ["click", "keydown"]) window.parent.addEventListener(type, onSend, true);
+eventOn(tavern_events.MESSAGE_SENT, () => {
+  if (waiting) waiting.sent = true;
+});
+eventOn(tavern_events.GENERATION_STOPPED, stopWaiting);
 const stopObserver = new MutationObserver(syncGenerating);
 if (stopButton) stopObserver.observe(stopButton, { attributes: true, attributeFilter: ["style", "class"] });
 eventOn(tavern_events.STREAM_TOKEN_RECEIVED, (text) => {
@@ -199,6 +245,7 @@ window.addEventListener("pagehide", () => {
   mutations.disconnect();
   stopObserver.disconnect();
   clearInterval(ticker);
+  for (const type of ["click", "keydown"]) window.parent.removeEventListener(type, onSend, true);
   pill.remove();
   style.remove();
   visibility.disconnect();
